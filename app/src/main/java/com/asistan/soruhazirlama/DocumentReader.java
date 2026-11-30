@@ -25,6 +25,7 @@ public final class DocumentReader {
   try{
    if(data.length()>40000000)throw new IllegalArgumentException("Dosya çok büyük");
    byte[] bytes=Base64.decode(data,Base64.DEFAULT);
+   String lower=name.toLowerCase(java.util.Locale.ROOT);if(lower.endsWith(".docx")||lower.endsWith(".xlsx"))return OfficeReader.read(lower,bytes);
    if(name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")){
     try(PDDocument doc=PDDocument.load(bytes)){
      PDFTextStripper s=new PDFTextStripper();PDFRenderer renderer=new PDFRenderer(doc);StringBuilder out=new StringBuilder();
