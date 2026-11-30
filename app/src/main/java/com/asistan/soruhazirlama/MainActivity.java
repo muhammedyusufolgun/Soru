@@ -12,7 +12,14 @@ public class MainActivity extends Activity {
   super.onCreate(state);
   web=new WebView(this);
   setContentView(web);
-  web.setPadding(0,0,0,0);
+  web.setOnApplyWindowInsetsListener((v,insets)->{
+   if(android.os.Build.VERSION.SDK_INT>=30){
+    android.graphics.Insets i=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());
+    v.setPadding(i.left,i.top,i.right,i.bottom);
+   }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+   return insets;
+  });
+  web.requestApplyInsets();
   web.getSettings().setJavaScriptEnabled(true);
   web.addJavascriptInterface(new QuizStore(this),"QuizStore");
   web.addJavascriptInterface(new DocumentReader(this),"DocumentReader");
