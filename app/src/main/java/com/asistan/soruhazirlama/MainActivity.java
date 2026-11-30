@@ -14,6 +14,7 @@ public class MainActivity extends Activity {
   setContentView(web);
   web.setPadding(0,0,0,0);
   web.getSettings().setJavaScriptEnabled(true);
+  web.addJavascriptInterface(new QuizStore(this),"QuizStore");
   web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setAllowFileAccess(false);
   web.getSettings().setAllowContentAccess(true);
