@@ -7,9 +7,13 @@ import android.net.Uri;
 import android.view.View;
 public class MainActivity extends Activity {
  private WebView web;
+ private PeerRegistry peerRegistry;
+ private LanDiscovery lanDiscovery;
  private ValueCallback<Uri[]> picker;
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
+  peerRegistry=new PeerRegistry(this);
+  lanDiscovery=new LanDiscovery(this,peerRegistry);
   web=new WebView(this);
   setContentView(web);
   web.setOnApplyWindowInsetsListener((v,insets)->{
@@ -44,5 +48,6 @@ public class MainActivity extends Activity {
   super.onActivityResult(request,result,data);
   if(request==42 && picker!=null){picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));picker=null;}
  }
+ @Override protected void onDestroy(){if(lanDiscovery!=null)lanDiscovery.stop();super.onDestroy();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
 }
