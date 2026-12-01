@@ -7,13 +7,11 @@ import android.net.Uri;
 import android.view.View;
 public class MainActivity extends Activity {
  private WebView web;
- private PeerRegistry peerRegistry;
- private LanDiscovery lanDiscovery;
+ private LanShare lanShare;
  private ValueCallback<Uri[]> picker;
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
-  peerRegistry=new PeerRegistry(this);
-  lanDiscovery=new LanDiscovery(this,peerRegistry);
+  lanShare=new LanShare(this);
   web=new WebView(this);
   setContentView(web);
   web.setOnApplyWindowInsetsListener((v,insets)->{
@@ -48,6 +46,10 @@ public class MainActivity extends Activity {
   super.onActivityResult(request,result,data);
   if(request==42 && picker!=null){picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));picker=null;}
  }
- @Override protected void onDestroy(){if(lanDiscovery!=null)lanDiscovery.stop();super.onDestroy();}
+ @Override protected void onDestroy(){if(lanShare!=null)lanShare.stop();super.onDestroy();}
+ void toast(String msg){android.widget.Toast.makeText(this,msg,android.widget.Toast.LENGTH_LONG).show();}
+ boolean receiveRecord(org.json.JSONObject record){return false;}
+ @Override protected void onStart(){super.onStart();if(lanShare!=null)lanShare.start();}
+ @Override protected void onStop(){if(lanShare!=null)lanShare.stop();super.onStop();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
 }
