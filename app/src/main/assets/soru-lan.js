@@ -5,7 +5,7 @@ function refresh(){
 for(const row of list.querySelectorAll('.quick-saved-row')){
 const open=row.querySelector('[data-quick-open]'),del=row.querySelector('[data-quick-delete]');if(!open||!del)continue;
 let b=row.querySelector('[data-soru-send]');if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.dataset.soruSend='1';b.textContent='Gönder';b.style.cssText='background:#bae6fd;color:#0c4a6e;flex-shrink:0';del.before(b);b.onclick=()=>{const r=readRecords()[Number(open.dataset.quickOpen)];if(r)SoruLan.send(JSON.stringify(r));};}
-const active=open.classList.contains('active');b.style.display=active?'inline-flex':'none';del.style.display=active?'inline-flex':'none';row.style.gridTemplateColumns=active?'minmax(0,1fr) auto auto':'minmax(0,1fr)';
+const active=open.classList.contains('active');if(active){open.style.setProperty('background','#E9D5FF','important');open.style.setProperty('color','#3B0764','important');}else{open.style.removeProperty('background');open.style.removeProperty('color');}b.style.display=active?'inline-flex':'none';del.style.display=active?'inline-flex':'none';row.style.gridTemplateColumns=active?'minmax(0,1fr) auto auto':'minmax(0,1fr)';
 }}
 new MutationObserver(refresh).observe(list,{childList:true,subtree:true});refresh();
 let timer;list.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-quick-open]');if(!b)return;timer=setTimeout(()=>{const a=readRecords(),r=a[Number(b.dataset.quickOpen)];if(!r)return;const n=prompt('Yeni kayıt adı',r.name);if(n&&n.trim()){r.name=n.trim();writeRecords(a);}},3000);});for(const ev of ['pointerup','pointercancel','pointermove'])list.addEventListener(ev,()=>clearTimeout(timer));
