@@ -52,7 +52,11 @@ public class MainActivity extends Activity {
  }
  @Override protected void onDestroy(){if(lanShare!=null)lanShare.stop();super.onDestroy();}
  void toast(String msg){android.widget.Toast.makeText(this,msg,android.widget.Toast.LENGTH_LONG).show();}
- boolean receiveRecord(org.json.JSONObject record){return false;}
+ boolean receiveRecord(org.json.JSONObject record){
+  try{if(record.optJSONArray("questions")==null||record.optJSONArray("questions").length()==0)return false;
+   QuizStore store=new QuizStore(this);String old=store.get("records");org.json.JSONArray list=new org.json.JSONArray(old==null?"[]":old);list.put(record);boolean ok=store.put("records",list.toString());store.close();if(ok)web.evaluateJavascript("window.soruRefresh && window.soruRefresh()",null);return ok;
+  }catch(Exception e){return false;}
+ }
  @Override protected void onStart(){super.onStart();if(lanShare!=null)lanShare.start();}
  @Override protected void onStop(){if(lanShare!=null)lanShare.stop();super.onStop();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
