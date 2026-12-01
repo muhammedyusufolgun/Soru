@@ -36,6 +36,22 @@ jobs:
           sed -i 's@</body>@<script src="soru-lan.js"></script></body>@' app/src/main/assets/index.html
           node --check app/src/main/assets/soru-lan.js
           node --check app/src/main/assets/quiz-fixes.js
+          npm install --no-save jsdom@24
+          node <<'JS'
+          const {JSDOM}=require('jsdom');
+          const fs=require('fs');
+          const dom=new JSDOM('<div id="savedList"><div class="saved"><span class="name">Test</span><button data-del="0">Sil</button></div></div><button id="extractBtn">Eşleştir</button>',{runScripts:'outside-only'});
+          const w=dom.window;let sent;
+          w.readRecords=()=>[{name:'Test',questions:[{}]}];w.renderSaved=()=>{};w.SoruLan={send:s=>sent=JSON.parse(s),pair:()=>{}};
+          w.eval(fs.readFileSync('app/src/main/assets/soru-lan.js','utf8'));
+          w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+          const b=w.document.querySelector('[data-soru-send]');
+          if(!b||!b.hidden)throw Error('Initial visibility');
+          w.document.querySelector('.name').click();
+          if(b.hidden||b.style.display==='none'||b.nextElementSibling.dataset.del!=='0')throw Error('Selected visibility or placement');
+          b.click();if(sent?.name!=='Test')throw Error('Send bridge');
+          console.log('Saved record selection, send visibility, placement and bridge PASS');w.close();
+          JS
           python3 - <<'PY'
           from pathlib import Path
           import re
