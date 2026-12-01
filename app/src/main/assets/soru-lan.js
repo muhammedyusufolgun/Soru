@@ -9,7 +9,13 @@ const active=open.classList.contains('active');b.style.display=active?'inline-fl
 }}
 new MutationObserver(refresh).observe(list,{childList:true,subtree:true});refresh();
 let timer;list.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-quick-open]');if(!b)return;timer=setTimeout(()=>{const a=readRecords(),r=a[Number(b.dataset.quickOpen)];if(!r)return;const n=prompt('Yeni kayıt adı',r.name);if(n&&n.trim()){r.name=n.trim();writeRecords(a);}},3000);});for(const ev of ['pointerup','pointercancel','pointermove'])list.addEventListener(ev,()=>clearTimeout(timer));
-const save=document.getElementById('saveBtn');if(save){save.addEventListener('click',()=>{const name=document.getElementById('testName').value.trim();const before=JSON.stringify(readRecords());setTimeout(()=>{const after=readRecords();if(name&&JSON.stringify(after)!==before&&after.some(r=>r.name===name)){try{SoruLan.vibrate();}catch(e){navigator.vibrate?.(1000);}setTimeout(()=>{resetToHome();refresh();},1000);}},0);},true);}
+const save=document.getElementById('saveBtn');if(save){save.addEventListener('click',()=>{const name=document.getElementById('testName').value.trim();const before=JSON.stringify(readRecords());setTimeout(()=>{const after=readRecords();if(name&&JSON.stringify(after)!==before&&after.some(r=>r.name===name)){try{SoruLan.vibrate();}catch(e){navigator.vibrate?.(1000);}setTimeout(()=>{const clear=document.getElementById('clearUploadBtn');if(clear)clear.click();resetToHome();for(const input of document.querySelectorAll('input[type=file]')){input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));}refresh();syncUploads();window.scrollTo(0,0);},1000);}},0);},true);}
+const upload=document.getElementById('uploadCard');
+const controls=['extractBtn','clearUploadBtn'].map(id=>document.getElementById(id)).filter(Boolean);
+function syncUploads(){for(const b of controls){const disabled=b.disabled;b.style.setProperty('background',disabled?'#9ca3af':'#111827','important');b.style.setProperty('color','#fff','important');}}
+for(const b of controls)new MutationObserver(syncUploads).observe(b,{attributes:true,attributeFilter:['disabled']});
+if(upload)upload.addEventListener('change',()=>setTimeout(syncUploads,0));
+syncUploads();
 window.soruRefresh=()=>{renderSaved();refresh();};
 const extract=document.getElementById('extractBtn');if(extract){const pair=document.createElement('button');pair.type='button';pair.className='btn';pair.textContent='Ağ Eşleştir';pair.style.background='#fecaca';pair.onclick=()=>SoruLan.pair();extract.before(pair);}
 }
