@@ -73,6 +73,6 @@ public class MainActivity extends Activity {
   }catch(Exception e){return false;}
  }
  @Override protected void onStart(){super.onStart();if(lanShare!=null)lanShare.start();}
- @Override protected void onStop(){if(lanShare!=null)lanShare.stop();super.onStop();}
+ @Override protected void onStop(){super.onStop();}
  @Override protected void onSaveInstanceState(Bundle state){web.saveState(state);super.onSaveInstanceState(state);}
 }
