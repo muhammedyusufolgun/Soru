@@ -41,6 +41,9 @@ jobs:
           s,n=re.subn(r'</body\s*>', '<script src="soru-lan.js"></script></body>', s, count=1, flags=re.I)
           if not n: s+='\n<script src="soru-lan.js"></script>\n'
           assert s.count('src="soru-lan.js"')==1
+          old='<button class="btn" data-del="'
+          assert old in s, 'Original delete button not found'
+          s=s.replace(old, '<button type="button" class="btn" data-soru-send="1" style="display:none;background:#bae6fd;color:#0c4a6e">Gönder</button>'+old, 1)
           p.write_text(s)
           PY
           node --check app/src/main/assets/soru-lan.js
