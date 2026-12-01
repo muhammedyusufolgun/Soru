@@ -44,6 +44,7 @@ final class LanShare {
  private NsdManager.RegistrationListener registration;
  private NsdManager.DiscoveryListener discovery;
  private String registeredName="";
+ private android.net.wifi.WifiManager.MulticastLock multicast;
  private Network activeNetwork; private String activeAddress=""; private long startedAt; private boolean foreground;
  private final Runnable monitor=new Runnable(){public void run(){if(!foreground)return;refresh();ui.postDelayed(this,2000);}};
  LanShare(MainActivity a){
@@ -67,11 +68,13 @@ final class LanShare {
   if(n==null||address.isEmpty()){if(running)stopNetwork();return;}
   if(!running||!n.equals(activeNetwork)||!address.equals(activeAddress)||(server==null&&SystemClock.elapsedRealtime()-startedAt>10000)||(registration==null&&SystemClock.elapsedRealtime()-startedAt>10000)){
    stopNetwork();activeNetwork=n;activeAddress=address;running=true;startedAt=SystemClock.elapsedRealtime();int g=++generation;
+   try{android.net.wifi.WifiManager wm=(android.net.wifi.WifiManager)activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);multicast=wm.createMulticastLock("soru-discovery");multicast.setReferenceCounted(false);multicast.acquire();}catch(Exception e){Log.w("SoruLan","Multicast lock",e);}
    startDiscovery(g);Network network=n;new Thread(()->serve(network,g),"soru-lan-server").start();
   }else if(discovery==null)startDiscovery(generation);
  }
  void stop(){foreground=false;ui.removeCallbacks(monitor);stopNetwork();}
  private void stopNetwork(){
+  if(multicast!=null){try{if(multicast.isHeld())multicast.release();}catch(Exception ignored){}multicast=null;}
   running=false;generation++;sending=false;for(AlertDialog d:new ArrayList<>(dialogs))d.dismiss();dialogs.clear();peers.clear();registeredName="";activeNetwork=null;activeAddress="";
   if(discovery!=null){try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}discovery=null;}
   if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}
@@ -203,11 +206,12 @@ final class LanShare {
   final byte[] payload=record==null?new byte[0]:record.toString().getBytes(StandardCharsets.UTF_8);
   if(payload.length>MAX){toast("Kayıt 8 MB sınırını aşıyor");return;}
   sending=true;int g=generation;toast("Aynı Wi-Fi ağındaki cihazlar aranıyor...");
-  awaitPeers(payload,g,SystemClock.elapsedRealtime()+15000);
+  awaitPeers(payload,g,SystemClock.elapsedRealtime()+30000);
  }
  private void awaitPeers(byte[] payload,int g,long deadline){if(!alive(g))return;if(!peers.isEmpty()||SystemClock.elapsedRealtime()>=deadline){choosePeer(payload,g);return;}ui.postDelayed(()->awaitPeers(payload,g,deadline),500);}
  private void choosePeer(byte[] payload,int g){
   if(!alive(g))return;
+  peers.remove(ownName);peers.remove(registeredName);
   ArrayList<String> names=new ArrayList<>(peers.keySet());
   if(names.isEmpty()){sending=false;toast("Cihaz bulunamadı. Karşı cihazda uygulamayı açıp tekrar deneyin.");return;}
   ArrayList<String> trusted=new ArrayList<>();for(String n:names)if(prefs.contains("pin."+n))trusted.add(n);
@@ -216,10 +220,11 @@ final class LanShare {
   AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(payload.length==0?"Eşleştirilecek cihazı seçin":"Gönderilecek cihazı seçin").setItems(names.toArray(new String[0]),(d,w)->resolve(peers.get(names.get(w)),payload,g))
    .setNegativeButton("İptal",(d,w)->sending=false).setOnCancelListener(d->sending=false).create();dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));dialog.show();
  }
- private void resolve(NsdServiceInfo info,byte[] payload,int g){
+ private void resolve(NsdServiceInfo info,byte[] payload,int g){resolve(info,payload,g,0);}
+ private void resolve(NsdServiceInfo info,byte[] payload,int g,int attempt){
   if(info==null){sending=false;toast("Cihaz artık ağda değil");return;}
   try{nsd.resolveService(info,new NsdManager.ResolveListener(){
-   public void onResolveFailed(NsdServiceInfo i,int e){ui.post(()->{if(alive(g)){sending=false;toast("Cihaz adresi bulunamadı");}});}
+   public void onResolveFailed(NsdServiceInfo i,int e){ui.post(()->{if(alive(g)){if(attempt<3){ui.postDelayed(()->{if(alive(g))resolve(peers.getOrDefault(info.getServiceName(),info),payload,g,attempt+1);},1000L*(attempt+1));}else{sending=false;toast("Cihaz adresi bulunamadı (NSD "+e+")");}}});}
    public void onServiceResolved(NsdServiceInfo i){if(alive(g))new Thread(()->transmit(i,payload,g),"soru-lan-send").start();}
   });}catch(Exception e){sending=false;toast("Cihaz adresi çözülemedi");}
  }
