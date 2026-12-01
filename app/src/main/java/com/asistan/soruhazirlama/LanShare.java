@@ -27,6 +27,7 @@ import javax.security.auth.x500.X500Principal;
 final class LanShare {
  private static final String TYPE="_sorumatch._tcp.", WRAP_ALIAS="soru-lan-wrap-v3", MAGIC="SORU-LAN-3";
  private static final String IDENTITY_AAD="Soru LAN identity v3";
+ private static final int PORT=43872;
  private static final int MAX=8*1024*1024;
  private final MainActivity activity;
  private final NsdManager nsd;
@@ -129,10 +130,10 @@ final class LanShare {
   try{
    LanTls.Identity k=identity();String pin=fingerprint(k.cert);
    ss=(SSLServerSocket)LanTls.server(k).getServerSocketFactory().createServerSocket();
-   LanTls.configure(ss);ss.bind(new InetSocketAddress(localAddress(n),0));
+   LanTls.configure(ss);ss.setReuseAddress(true);ss.bind(new InetSocketAddress(localAddress(n),PORT));
    if(!alive(g))return;server=ss;if(!alive(g))return;int port=ss.getLocalPort();
    ui.post(()->{if(alive(g))register(port,pin,g);});
-   while(alive(g)){SSLSocket s=(SSLSocket)ss.accept();sockets.add(s);try(SSLSocket connection=s){s.setSoTimeout(180000);receive(s,pin,g);}catch(Exception e){Log.w("SoruLan","Receive",e);if(alive(g))toast("Alıcı: "+reason(e));}finally{sockets.remove(s);}}
+   while(alive(g)){SSLSocket s=(SSLSocket)ss.accept();sockets.add(s);new Thread(()->{try(SSLSocket connection=s){s.setSoTimeout(180000);receive(s,pin,g);}catch(Exception e){Log.w("SoruLan","Receive",e);if(alive(g))toast("Alıcı: "+reason(e));}finally{sockets.remove(s);}},"soru-receive").start();}
   }catch(Exception e){if(alive(g))toast("Wi-Fi alıcısı başlatılamadı: "+e.getMessage());}
   finally{if(ss!=null)try{ss.close();}catch(IOException ignored){}if(server==ss)server=null;}
  }
@@ -198,7 +199,7 @@ final class LanShare {
  void pair(){begin(null);}
  void send(JSONObject record){begin(record);}
  private void begin(JSONObject record){
-  if(sending){toast("Bir bağlantı işlemi zaten sürüyor");return;}
+  if(sending){toast("Bağlantı kontrolü sürüyor; birkaç saniye sonra tekrar deneyin");return;}
   if(wifi()==null){toast("İki cihazı aynı Wi-Fi ağına bağlayın");return;}
   refresh();if(!running){toast("Wi-Fi bağlantısı henüz hazır değil");return;}
   final byte[] payload=record==null?new byte[0]:record.toString().getBytes(StandardCharsets.UTF_8);
@@ -242,7 +243,7 @@ final class LanShare {
    if(known!=null&&!known.equals(advertised))throw new IOException("Cihaz kimliği değişmiş; güvenlik nedeniyle durduruldu");
    Network net=wifi();if(net==null||!alive(g))throw new IOException("Wi-Fi bağlantısı yok");
    InetAddress host=address(info);stage="Wi-Fi bağlantısı";
-   raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,info.getPort()),10000);raw.setSoTimeout(180000);
+   raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,info.getPort()),5000);raw.setSoTimeout(180000);
    stage="TLS";
    try(SSLSocket s=(SSLSocket)LanTls.client(advertised).getSocketFactory().createSocket(raw,host.getHostAddress(),info.getPort(),true)){
     LanTls.configure(s);s.startHandshake();if(!alive(g))return;
@@ -250,7 +251,7 @@ final class LanShare {
     stage="Eşleşme";
     out.writeUTF(MAGIC);out.writeUTF(known!=null&&validToken(token)?token:"");out.flush();
     if(!in.readBoolean()){
-     if(auto)return;
+     if(auto){ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);return;}
      String senderPin=fingerprint(identity().cert),nonce=randomString(16),reverseToken=randomString(32);
      out.writeUTF(nonce);out.writeUTF(ownName);out.writeUTF(senderPin);out.writeUTF(reverseToken);out.flush();
      boolean confirmed=approve("Cihaz eşleştirme",name+"\nKarşı cihazda aynı kodu doğrulayın:\n"+code(advertised+senderPin,nonce),"Eşleştir",g,()->true);
