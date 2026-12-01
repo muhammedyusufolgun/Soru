@@ -24,6 +24,10 @@ public class MainActivity extends Activity {
   web.requestApplyInsets();
   web.getSettings().setJavaScriptEnabled(true);
   web.addJavascriptInterface(new QuizStore(this),"QuizStore");
+  web.addJavascriptInterface(new Object(){
+   @JavascriptInterface public void pair(){runOnUiThread(()->lanShare.pair());}
+   @JavascriptInterface public void send(String json){if(json==null||json.length()>8*1024*1024)return;runOnUiThread(()->{try{lanShare.send(new org.json.JSONObject(json));}catch(org.json.JSONException e){toast("Kayıt biçimi geçersiz");}});}
+  },"SoruLan");
   web.addJavascriptInterface(new DocumentReader(this),"DocumentReader");
   web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setAllowFileAccess(false);
