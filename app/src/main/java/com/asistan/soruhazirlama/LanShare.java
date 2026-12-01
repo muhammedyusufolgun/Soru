@@ -93,8 +93,8 @@ final class LanShare {
    public void onDiscoveryStopped(String t){}
    public void onStartDiscoveryFailed(String t,int e){ui.post(()->{if(alive(g)){discovery=null;toast("Wi-Fi cihaz araması başlatılamadı");}});}
    public void onStopDiscoveryFailed(String t,int e){}
-   public void onServiceFound(NsdServiceInfo i){ui.post(()->{if(alive(g)&&!ownName.equals(i.getServiceName())&&!registeredName.equals(i.getServiceName()))peers.put(i.getServiceName(),i);});}
-   public void onServiceLost(NsdServiceInfo i){ui.post(()->{if(alive(g)){peers.remove(i.getServiceName());reconnected.remove(i.getServiceName());}});}
+   public void onServiceFound(NsdServiceInfo i){ui.post(()->{if(alive(g)&&!ownName.equals(i.getServiceName())&&!registeredName.equals(i.getServiceName())){if(!beaconSeen.containsKey(i.getServiceName()))peers.put(i.getServiceName(),i);}});}
+   public void onServiceLost(NsdServiceInfo i){ui.post(()->{if(alive(g)&&!beaconSeen.containsKey(i.getServiceName())){peers.remove(i.getServiceName());reconnected.remove(i.getServiceName());}});}
   };
   try{if(Build.VERSION.SDK_INT>=33)nsd.discoverServices(TYPE,NsdManager.PROTOCOL_DNS_SD,activeNetwork,activity.getMainExecutor(),discovery);else nsd.discoverServices(TYPE,NsdManager.PROTOCOL_DNS_SD,discovery);}catch(Exception e){discovery=null;toast("Wi-Fi araması açılamadı");}
  }
@@ -285,7 +285,7 @@ final class LanShare {
     stage="Eşleşme";
     out.writeUTF(MAGIC);out.writeUTF(known!=null&&validToken(token)?token:"");out.flush();
     if(!in.readBoolean()){
-     if(automatic)return;
+     if(automatic){ui.post(()->{if(alive(g))reconnected.remove(info.getServiceName());});return;}
      String senderPin=fingerprint(identity().cert),nonce=randomString(16),reverseToken=randomString(32);
      out.writeUTF(nonce);out.writeUTF(ownName);out.writeUTF(senderPin);out.writeUTF(reverseToken);out.flush();
      boolean confirmed=approve("Cihaz eşleştirme",name+"\nKarşı cihazda aynı kodu doğrulayın:\n"+code(advertised+senderPin,nonce),"Eşleştir",g,()->true);
