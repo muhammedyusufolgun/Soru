@@ -43,7 +43,7 @@ jobs:
           assert s.count('src="soru-lan.js"')==1
           old='<button class="btn" data-del="'
           assert old in s, 'Original delete button not found'
-          s=s.replace(old, '<button type="button" class="btn" data-soru-send="1" style="display:inline-flex;background:#bae6fd;color:#0c4a6e">Gönder</button>'+old, 1)
+          s=s.replace(old, '<button type="button" class="btn" data-soru-send="1" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;background:#bae6fd;color:#0c4a6e">Gönder</button>'+old, 1)
           # Inline the integration so WebView network/file subresource policy cannot block it.
           lan=Path('app/src/main/assets/soru-lan.js').read_text()
           s=s.replace('<script src="soru-lan.js"></script>', '<script>\n'+lan+'\n</script>')
