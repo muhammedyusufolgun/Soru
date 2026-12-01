@@ -36,6 +36,14 @@ jobs:
           sed -i 's@</body>@<script src="soru-lan.js"></script></body>@' app/src/main/assets/index.html
           node --check app/src/main/assets/soru-lan.js
           node --check app/src/main/assets/quiz-fixes.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path('app/src/main/assets/index.html').read_text()
+          for line in s.splitlines():
+              if re.search(r'savedList|savedSelect|renderSaved|readRecords|data-del|>Sil<',line):
+                  print(line[:2000])
+          PY
       - name: Restore original launcher icon
         run: |
           mkdir -p app/src/main/res/mipmap-mdpi
