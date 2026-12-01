@@ -34,6 +34,15 @@ public class MainActivity extends Activity {
   web.getSettings().setAllowContentAccess(true);
   web.getSettings().setBlockNetworkLoads(true);
   web.setWebViewClient(new WebViewClient(){
+   @Override public void onPageFinished(WebView v,String url){
+    super.onPageFinished(v,url);
+    if(!"file:///android_asset/index.html".equals(url))return;
+    try(java.io.InputStream in=getAssets().open("soru-lan.js")){
+     java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+     byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+     v.evaluateJavascript(out.toString("UTF-8"),null);
+    }catch(java.io.IOException e){toast("Ağ arayüzü yüklenemedi");}
+   }
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return true;}
   });
   web.setWebChromeClient(new WebChromeClient(){
