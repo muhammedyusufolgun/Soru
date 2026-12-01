@@ -43,7 +43,7 @@ jobs:
           assert s.count('src="soru-lan.js"')==1
           old='<button class="btn" data-del="'
           assert old in s, 'Original delete button not found'
-          s=s.replace(old, '<button type="button" class="btn" data-soru-send="1" style="display:none;background:#bae6fd;color:#0c4a6e">Gönder</button>'+old, 1)
+          s=s.replace(old, '<button type="button" class="btn" data-soru-send="1" style="display:inline-flex;background:#bae6fd;color:#0c4a6e">Gönder</button>'+old, 1)
           # Inline the integration so WebView network/file subresource policy cannot block it.
           lan=Path('app/src/main/assets/soru-lan.js').read_text()
           s=s.replace('<script src="soru-lan.js"></script>', '<script>\n'+lan+'\n</script>')
@@ -62,7 +62,7 @@ jobs:
           w.eval(fs.readFileSync('app/src/main/assets/soru-lan.js','utf8'));
           w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
           const b=w.document.querySelector('[data-soru-send]');
-          if(!b||!b.hidden)throw Error('Initial visibility');
+          if(!b||b.hidden)throw Error('Initial visibility');
           w.document.querySelector('.name').click();
           if(b.hidden||b.style.display==='none'||b.nextElementSibling.dataset.del!=='0')throw Error('Selected visibility or placement');
           b.click();if(sent?.name!=='Test')throw Error('Send bridge');
