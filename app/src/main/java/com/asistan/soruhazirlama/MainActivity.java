@@ -25,7 +25,8 @@ public class MainActivity extends Activity {
   web.getSettings().setJavaScriptEnabled(true);
   web.addJavascriptInterface(new QuizStore(this),"QuizStore");
   web.addJavascriptInterface(new Object(){
-   @JavascriptInterface public void pair(){runOnUiThread(()->lanShare.pair());}
+   @JavascriptInterface public void vibrate(){runOnUiThread(()->{android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);if(v!=null&&v.hasVibrator()){if(android.os.Build.VERSION.SDK_INT>=26)v.vibrate(android.os.VibrationEffect.createOneShot(1000,android.os.VibrationEffect.DEFAULT_AMPLITUDE));else v.vibrate(1000);}});}
+ @JavascriptInterface public void pair(){runOnUiThread(()->lanShare.pair());}
    @JavascriptInterface public void send(String json){if(json==null||json.length()>8*1024*1024)return;runOnUiThread(()->{try{lanShare.send(new org.json.JSONObject(json));}catch(org.json.JSONException e){toast("Kayıt biçimi geçersiz");}});}
   },"SoruLan");
   web.addJavascriptInterface(new DocumentReader(this),"DocumentReader");
