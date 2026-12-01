@@ -37,6 +37,11 @@ public class MainActivity extends Activity {
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){return true;}
   });
   web.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onJsPrompt(WebView v,String url,String message,String initial,JsPromptResult result){
+    if(!url.startsWith("file:///android_asset/")){result.cancel();return true;}
+    android.widget.EditText field=new android.widget.EditText(MainActivity.this);field.setText(initial);field.setSingleLine(true);
+    new android.app.AlertDialog.Builder(MainActivity.this).setTitle(message).setView(field).setPositiveButton("Kaydet",(d,w)->result.confirm(field.getText().toString())).setNegativeButton("İptal",(d,w)->result.cancel()).setOnCancelListener(d->result.cancel()).show();return true;
+   }
    @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){
     if(picker!=null)picker.onReceiveValue(null);
     picker=cb;
