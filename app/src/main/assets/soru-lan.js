@@ -12,8 +12,8 @@ const record=records[indexOf(row)];
 let b=row.querySelector('[data-soru-send]');
 if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.dataset.soruSend='1';b.textContent='Gönder';b.style.cssText='background:#bae6fd;color:#0c4a6e;flex-shrink:0';del.before(b);}
 if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();try{const r=readRecords()[indexOf(row)];if(!r)throw Error('Kayıt bulunamadı');SoruLan.send(JSON.stringify(r));}catch(err){alert('Gönderilemedi: '+err.message);}});}
-const show=!!record&&record.name===selectedName;
-b.hidden=!show;b.style.setProperty('display',show?'inline-flex':'none','important');
+const show=!!record;
+b.hidden=!show;b.style.setProperty('display',show?'inline-flex':'none','important');if(show){b.style.setProperty('visibility','visible','important');b.style.setProperty('opacity','1','important');}
 }}
 list.addEventListener('click',e=>{const row=e.target.closest('.saved');if(!row||!row.querySelector('[data-del]')||e.target.closest('[data-del],[data-soru-send]'))return;const r=readRecords()[indexOf(row)];if(r){selectedName=r.name;refresh();queueMicrotask(refresh);}},true);
 let timer;let startX,startY;
