@@ -1,7 +1,7 @@
 (()=>{
 function install(){
 const list=document.getElementById('savedList');
-if(!list)return;
+if(!list||list.dataset.soruInstalled)return;list.dataset.soruInstalled='1';
 let selectedName=null;
 const indexOf=row=>Number(row.querySelector('[data-del]').dataset.del);
 function refresh(){
@@ -10,8 +10,8 @@ for(const row of list.querySelectorAll('.saved')){
 const del=row.querySelector('[data-del]');if(!del)continue;
 const record=records[indexOf(row)];
 let b=row.querySelector('[data-soru-send]');
-if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.dataset.soruSend='1';b.textContent='Gönder';b.style.cssText='background:#bae6fd;color:#0c4a6e;flex-shrink:0';del.before(b);
-b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();try{const r=readRecords()[indexOf(row)];if(!r)throw Error('Kayıt bulunamadı');SoruLan.send(JSON.stringify(r));}catch(err){alert('Gönderilemedi: '+err.message);}});}
+if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.dataset.soruSend='1';b.textContent='Gönder';b.style.cssText='background:#bae6fd;color:#0c4a6e;flex-shrink:0';del.before(b);}
+if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();try{const r=readRecords()[indexOf(row)];if(!r)throw Error('Kayıt bulunamadı');SoruLan.send(JSON.stringify(r));}catch(err){alert('Gönderilemedi: '+err.message);}});}
 const show=!!record&&record.name===selectedName;
 b.hidden=!show;b.style.setProperty('display',show?'inline-flex':'none','important');
 }}
