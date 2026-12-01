@@ -21,11 +21,11 @@ public class LanTlsTest {
   ExecutorService worker=Executors.newSingleThreadExecutor();
   try(SSLServerSocket server=(SSLServerSocket)LanTls.server(id).getServerSocketFactory().createServerSocket(0,1,InetAddress.getLoopbackAddress())){
    LanTls.configure(server);server.setSoTimeout(5000);
-   Future<Boolean> result=worker.submit(()->{try(SSLSocket s=(SSLSocket)server.accept()){s.setSoTimeout(5000);s.startHandshake();int b=s.getInputStream().read();s.getOutputStream().write(b+1);s.getOutputStream().flush();return b==41;}catch(SSLException e){return false;}});
+   Future<Boolean> result=worker.submit(()->{try(SSLSocket s=(SSLSocket)server.accept()){s.setSoTimeout(5000);s.startHandshake();int b=s.getInputStream().read();s.getOutputStream().write(b+1);s.getOutputStream().flush();return b==41;}catch(SSLException | SocketException e){return false;}});
    boolean client=false;
    try(SSLSocket s=(SSLSocket)LanTls.client(pin).getSocketFactory().createSocket(InetAddress.getLoopbackAddress(),server.getLocalPort())){
     LanTls.configure(s);s.setSoTimeout(5000);s.startHandshake();s.getOutputStream().write(41);s.getOutputStream().flush();client=s.getInputStream().read()==42;
-   }catch(SSLException expected){}
+   }catch(SSLException | SocketException expected){}
    return result.get(7,TimeUnit.SECONDS)&&client;
   }finally{worker.shutdownNow();}
  }
