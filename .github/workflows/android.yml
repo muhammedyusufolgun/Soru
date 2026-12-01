@@ -33,6 +33,8 @@ jobs:
                   (root / name).write_bytes(data)
           (root / "Soru-orijinal-entegrasyon.zip").unlink()
           PY
+          sed -i 's@</body>@<script src="soru-lan.js"></script></body>@' app/src/main/assets/index.html
+          node --check app/src/main/assets/soru-lan.js
           node --check app/src/main/assets/quiz-fixes.js
       - name: Restore original launcher icon
         run: |
