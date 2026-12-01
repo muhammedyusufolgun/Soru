@@ -33,7 +33,16 @@ jobs:
                   (root / name).write_bytes(data)
           (root / "Soru-orijinal-entegrasyon.zip").unlink()
           PY
-          sed -i 's@</body>@<script src="soru-lan.js"></script></body>@' app/src/main/assets/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('app/src/main/assets/index.html')
+          s=p.read_text()
+          s,n=re.subn(r'</body\s*>', '<script src="soru-lan.js"></script></body>', s, count=1, flags=re.I)
+          if not n: s+='\n<script src="soru-lan.js"></script>\n'
+          assert s.count('src="soru-lan.js"')==1
+          p.write_text(s)
+          PY
           node --check app/src/main/assets/soru-lan.js
           node --check app/src/main/assets/quiz-fixes.js
           npm install --no-save jsdom@24
