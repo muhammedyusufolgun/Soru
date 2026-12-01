@@ -40,6 +40,8 @@ final class LanShare {
  private volatile boolean running=false, sending=false;
  private volatile int generation=0;
  private volatile SSLServerSocket server;
+ private volatile DatagramSocket beacon;
+ private static final int BEACON_PORT=43871;
  private final Set<AlertDialog> dialogs=new HashSet<>();
  private NsdManager.RegistrationListener registration;
  private NsdManager.DiscoveryListener discovery;
@@ -47,7 +49,7 @@ final class LanShare {
  private final Set<String> reconnected=new HashSet<>();
  private android.net.wifi.WifiManager.MulticastLock multicast;
  private Network activeNetwork; private String activeAddress=""; private long startedAt; private boolean foreground;
- private final Runnable monitor=new Runnable(){public void run(){if(!foreground)return;refresh();autoReconnect();ui.postDelayed(this,2000);}};
+ private final Runnable monitor=new Runnable(){public void run(){if(!foreground)return;refresh();expireBeacons();autoReconnect();ui.postDelayed(this,2000);}};
  LanShare(MainActivity a){
   activity=a; nsd=(NsdManager)a.getSystemService(Context.NSD_SERVICE);cm=(ConnectivityManager)a.getSystemService(Context.CONNECTIVITY_SERVICE);
   prefs=a.getSharedPreferences("soru_lan",Context.MODE_PRIVATE);
@@ -76,9 +78,10 @@ final class LanShare {
  void stop(){foreground=false;ui.removeCallbacks(monitor);stopNetwork();}
  private void stopNetwork(){
   if(multicast!=null){try{if(multicast.isHeld())multicast.release();}catch(Exception ignored){}multicast=null;}
-  running=false;generation++;sending=false;for(AlertDialog d:new ArrayList<>(dialogs))d.dismiss();dialogs.clear();peers.clear();reconnected.clear();registeredName="";activeNetwork=null;activeAddress="";
+  running=false;generation++;sending=false;for(AlertDialog d:new ArrayList<>(dialogs))d.dismiss();dialogs.clear();peers.clear();beaconSeen.clear();reconnected.clear();registeredName="";activeNetwork=null;activeAddress="";
   if(discovery!=null){try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}discovery=null;}
   if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}
+  DatagramSocket oldBeacon=beacon;beacon=null;if(oldBeacon!=null)oldBeacon.close();
   SSLServerSocket old=server;server=null;if(old!=null)try{old.close();}catch(IOException ignored){}
   synchronized(sockets){for(Socket s:sockets)try{s.close();}catch(IOException ignored){}sockets.clear();}
  }
@@ -135,10 +138,33 @@ final class LanShare {
    LanTls.configure(ss);ss.bind(new InetSocketAddress(localAddress(n),0));
    if(!alive(g))return;server=ss;if(!alive(g))return;int port=ss.getLocalPort();
    ui.post(()->{if(alive(g))register(port,pin,g);});
+   new Thread(()->beacons(n,g,port,pin),"soru-wifi-beacon").start();
    while(alive(g)){SSLSocket s=(SSLSocket)ss.accept();sockets.add(s);try(SSLSocket connection=s){s.setSoTimeout(180000);receive(s,pin,g);}catch(Exception e){Log.w("SoruLan","Receive",e);if(alive(g))toast("Alıcı: "+reason(e));}finally{sockets.remove(s);}}
   }catch(Exception e){if(alive(g))toast("Wi-Fi alıcısı başlatılamadı: "+e.getMessage());}
   finally{if(ss!=null)try{ss.close();}catch(IOException ignored){}if(server==ss)server=null;}
  }
+ private void beacons(Network network,int g,int port,String pin){
+  try(DatagramSocket socket=new DatagramSocket(null)){
+   socket.setReuseAddress(true);socket.setBroadcast(true);socket.bind(new InetSocketAddress(BEACON_PORT));network.bindSocket(socket);socket.setSoTimeout(800);
+   if(!alive(g))return;beacon=socket;
+   byte[] message=("SORU3|"+ownName+"|"+pin+"|"+port).getBytes(StandardCharsets.US_ASCII);
+   InetAddress broadcast=InetAddress.getByName("255.255.255.255");
+   LinkProperties lp=cm.getLinkProperties(network);
+   if(lp!=null)for(LinkAddress la:lp.getLinkAddresses()){if(la.getAddress() instanceof Inet4Address&&la.getPrefixLength()<31){byte[] b=la.getAddress().getAddress();int prefix=la.getPrefixLength();for(int bit=prefix;bit<32;bit++)b[bit/8]|=(byte)(1<<(7-bit%8));broadcast=InetAddress.getByAddress(b);break;}}
+   long next=0;byte[] buffer=new byte[512];
+   while(alive(g)){
+    long now=SystemClock.elapsedRealtime();if(now>=next){socket.send(new DatagramPacket(message,message.length,broadcast,BEACON_PORT));next=now+1500;}
+    DatagramPacket packet=new DatagramPacket(buffer,buffer.length);
+    try{socket.receive(packet);}catch(SocketTimeoutException timeout){continue;}
+    String[] parts=new String(packet.getData(),0,packet.getLength(),StandardCharsets.US_ASCII).split("\\|",-1);
+    if(parts.length!=4||!parts[0].equals("SORU3")||!parts[1].matches("Soru-[0-9a-f]{8}")||parts[1].equals(ownName)||!parts[2].matches("[0-9a-f]{64}"))continue;
+    int remotePort;try{remotePort=Integer.parseInt(parts[3]);}catch(NumberFormatException e){continue;}if(remotePort<1||remotePort>65535)continue;
+    NsdServiceInfo info=new NsdServiceInfo();info.setServiceName(parts[1]);info.setServiceType(TYPE);info.setHost(packet.getAddress());info.setPort(remotePort);info.setAttribute("id",parts[1]);info.setAttribute("fp",parts[2]);info.setAttribute("v","3");
+    ui.post(()->{if(alive(g)){peers.put(parts[1],info);beaconSeen.put(parts[1],SystemClock.elapsedRealtime());}});
+   }
+  }catch(Exception e){if(alive(g))Log.w("SoruLan","UDP discovery",e);}
+ }
+ private final Map<String,Long> beaconSeen=new HashMap<>();
  private void register(int port,String pin,int g){
   NsdServiceInfo info=new NsdServiceInfo();info.setServiceName(ownName);info.setServiceType(TYPE);info.setPort(port);if(Build.VERSION.SDK_INT>=33)info.setNetwork(activeNetwork);info.setAttribute("fp",pin);info.setAttribute("id",ownName);info.setAttribute("v","3");
   registration=new NsdManager.RegistrationListener(){
@@ -210,6 +236,7 @@ final class LanShare {
   awaitPeers(payload,g,SystemClock.elapsedRealtime()+30000);
  }
  private void awaitPeers(byte[] payload,int g,long deadline){if(!alive(g))return;if(!peers.isEmpty()||SystemClock.elapsedRealtime()>=deadline){choosePeer(payload,g);return;}ui.postDelayed(()->awaitPeers(payload,g,deadline),500);}
+ private void expireBeacons(){long now=SystemClock.elapsedRealtime();for(String name:new ArrayList<>(beaconSeen.keySet()))if(now-beaconSeen.get(name)>7000){beaconSeen.remove(name);peers.remove(name);reconnected.remove(name);}}
  private void autoReconnect(){
   if(!running||sending||server==null)return;
   for(String name:new ArrayList<>(peers.keySet())){if(prefs.contains("pin."+name)&&!reconnected.contains(name)){sending=true;reconnected.add(name);resolve(peers.get(name),new byte[0],generation,0,true);return;}}
@@ -228,6 +255,7 @@ final class LanShare {
  private void resolve(NsdServiceInfo info,byte[] payload,int g){resolve(info,payload,g,0,false);}
  private void resolve(NsdServiceInfo info,byte[] payload,int g,int attempt,boolean automatic){
   if(info==null){sending=false;toast("Cihaz artık ağda değil");return;}
+  if(beaconSeen.containsKey(info.getServiceName())&&info.getPort()>0&&info.getHost()!=null){new Thread(()->transmit(info,payload,g,automatic),"soru-direct-send").start();return;}
   try{nsd.resolveService(info,new NsdManager.ResolveListener(){
    public void onResolveFailed(NsdServiceInfo i,int e){ui.post(()->{if(alive(g)){if(attempt<3){ui.postDelayed(()->{if(alive(g))resolve(peers.getOrDefault(info.getServiceName(),info),payload,g,attempt+1,automatic);},1000L*(attempt+1));}else{sending=false;if(automatic){ui.postDelayed(()->{if(alive(g))reconnected.remove(info.getServiceName());},10000);}else toast("Cihaz adresi bulunamadı (NSD "+e+")");}}});}
    public void onServiceResolved(NsdServiceInfo i){if(alive(g))new Thread(()->transmit(i,payload,g,automatic),"soru-lan-send").start();}
