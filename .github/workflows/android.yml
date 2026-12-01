@@ -34,8 +34,30 @@ jobs:
           (root / "Soru-orijinal-entegrasyon.zip").unlink()
           PY
           node --check app/src/main/assets/quiz-fixes.js
-      - run: gradle --no-daemon assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk Soru-Hazirla.apk
+      - name: Restore original launcher icon
+        run: |
+          mkdir -p app/src/main/res/mipmap-mdpi
+          echo 'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAC40lEQVR4nGP89/Mww2ACTAPtAHQw6iBCYNRBhMCogwiBUQcRAqMOIgRGHUQIjDqIEBh1ECEw6BzEglX0799/s+duWbJs98NHL//8/sPFxSEuLthQl+jmYjIwDurpX9nVs9zRwXDNikYeHs4bNx8tX7n348cvtHYNTgctX7GXgYHBycFQQkKIgYHBxFjdxFgdLvv377+pMzYsX7H3wYPnbOysRoZqpcURVhbaDAwM1vY5N24+8vK04OfjPnT4Ihs765njMzV0416//pCR5tfalMLAwJCS3r1+42F9PZV9u/owrcaeht5/+MzAwDBh0poJk9acv3D7799/yLJ5hZMamxdwcLCdPz1n3qzyY8evBARXHzp8Ea5g2/YTZqYap4/POHN8JlyQkZGRmBDC7iB7OwMGBoa37z41ty1y8ShW04opLpv27v1nBgaGu3efrli1j4GBITc7SEJCyNnJyM5W/+/ff+1dS+HajQzV4mLc2dnZUGxiosBBfd1Zfj7WLCzMEO6Hj18WLNqRltnDwMBw/uIdiKCKshSEoaQoycDAcOHCHbh2ZSUpYuzGCrCnIRFh/vlzyt+9/7z/wPnde86s23Do799/hw5f/P37LzGGMjPjK03+/MVnCD6dQoK8wYF2M6YWJSd6MzAw8PBwsrIyG+qrQGTv3nsGYdy7/5yBgcHAQAWXOWysLAwMDN+//4RwHz58QbKDAkJqZs7efP3Gw+/ffz55+vrsuZsMDAwhgfYMDAzKytIRYU4MDAxTpq1/+fL9/gPnDx+5yMzMVFkWjcsOXR0lBgaGQ4cvvX33ad2Gw5cu38PjIOxRJicrtnjpru7eFV++fmNkYJSRFSvIDSkriYDITurPU1eXW75ir4FJMhs7q6WFTklRuLWlDi47WptTvn3/efbcTUeXAg83M3dX0527T+NSzDg62EAAjDqIEBh1ECEw6iBCYNRBhMCogwiBUQcRAqMOIgRGHUQIDDoHAQCylPbOdfiwkQAAAABJRU5ErkJggg==' | base64 -d > app/src/main/res/mipmap-mdpi/ic_launcher.png
+          sed -i 's/<application /<application android:icon="@mipmap\/ic_launcher" /' app/src/main/AndroidManifest.xml
+      - run: gradle --no-daemon assembleRelease
+      - name: Sign release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No persistent release key configured; signing with temporary test key"
+            KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            KEY_ALIAS=soru
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Soru Hazirla"
+          fi
+          export KEYSTORE_PASSWORD KEY_PASSWORD
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Soru-Hazirla.apk app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Verify APK signature
         run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs Soru-Hazirla.apk
       - uses: actions/upload-artifact@v4
