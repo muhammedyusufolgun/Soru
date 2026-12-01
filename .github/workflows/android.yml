@@ -61,10 +61,10 @@ jobs:
           w.readRecords=()=>[{name:'Test',questions:[{}]}];w.renderSaved=()=>{};w.SoruLan={send:s=>sent=JSON.parse(s),pair:()=>{}};
           w.eval(fs.readFileSync('app/src/main/assets/soru-lan.js','utf8'));
           w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
-          const b=w.document.querySelector('[data-soru-send]');
-          if(!b||b.hidden)throw Error('Initial visibility');
+          const b=w.document.querySelector('[data-soru-send]:not(.saved button)');
+          if(!b||!b.disabled)throw Error('Initial selection');
           w.document.querySelector('.name').click();
-          if(b.hidden||b.style.display==='none'||b.nextElementSibling.dataset.del!=='0')throw Error('Selected visibility or placement');
+          if(b.disabled||b.nextElementSibling.textContent!=='Sil')throw Error('Selected visibility or placement');
           b.click();if(sent?.name!=='Test')throw Error('Send bridge');
           console.log('Saved record selection, send visibility, placement and bridge PASS');w.close();
           JS
@@ -97,9 +97,9 @@ jobs:
               await page.evaluate(()=>{document.querySelector('#savedList').classList.remove('hidden');document.querySelector('#recordCard').classList.remove('hidden');});
               const row=page.locator('#savedList .saved').first();
               await row.locator('.name').tap({timeout:10000});
-              const send=row.locator('[data-soru-send]');
+              const send=page.getByRole('button',{name:'Gönder',exact:true});
               await send.waitFor({state:'visible',timeout:5000});
-              if(!await send.evaluate(b=>b.nextElementSibling.matches('[data-del]')))throw Error('Wrong placement');
+              if(!await send.evaluate(b=>b.nextElementSibling.textContent==='Sil'))throw Error('Wrong placement');
               await send.tap();
               if(await page.evaluate(()=>window.sentRecord?.name)!=='CI Test')throw Error('Wrong record');
               console.log('Actual HTML mobile viewport send test PASS');
