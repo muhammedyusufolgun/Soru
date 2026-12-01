@@ -39,6 +39,7 @@ final class LanShare {
  private final Set<Socket> sockets=Collections.synchronizedSet(new HashSet<>());
  private final String ownName;
  private volatile boolean running=false, sending=false;
+ private boolean automaticRunning=false;
  private volatile int generation=0;
  private volatile SSLServerSocket server;
  private final Set<AlertDialog> dialogs=new HashSet<>();
@@ -74,7 +75,7 @@ final class LanShare {
  }
  void stop(){foreground=false;ui.removeCallbacks(monitor);stopNetwork();}
  private void stopNetwork(){
-  running=false;generation++;sending=false;for(AlertDialog d:new ArrayList<>(dialogs))d.dismiss();dialogs.clear();peers.clear();checked.clear();registeredName="";activeNetwork=null;activeAddress="";
+  running=false;generation++;sending=false;automaticRunning=false;for(AlertDialog d:new ArrayList<>(dialogs))d.dismiss();dialogs.clear();peers.clear();checked.clear();registeredName="";activeNetwork=null;activeAddress="";
   if(discovery!=null){try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}discovery=null;}
   if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}
   SSLServerSocket old=server;server=null;if(old!=null)try{old.close();}catch(IOException ignored){}
@@ -208,7 +209,7 @@ final class LanShare {
   awaitPeers(payload,g,SystemClock.elapsedRealtime()+30000);
  }
  private void awaitPeers(byte[] payload,int g,long deadline){if(!alive(g))return;if(!peers.isEmpty()||SystemClock.elapsedRealtime()>=deadline){choosePeer(payload,g);return;}ui.postDelayed(()->awaitPeers(payload,g,deadline),500);}
- private void reconnect(){if(!running||sending||server==null)return;for(String name:new ArrayList<>(peers.keySet())){if(prefs.contains("pin."+name)&&!checked.contains(name)){checked.add(name);sending=true;resolve(peers.get(name),new byte[0],generation,true);return;}}}
+ private void reconnect(){if(!running||sending||automaticRunning||server==null)return;for(String name:new ArrayList<>(peers.keySet())){if(prefs.contains("pin."+name)&&!checked.contains(name)){checked.add(name);automaticRunning=true;resolve(peers.get(name),new byte[0],generation,true);return;}}}
  private void choosePeer(byte[] payload,int g){
   if(!alive(g))return;
   ArrayList<String> names=new ArrayList<>(peers.keySet());
@@ -221,11 +222,11 @@ final class LanShare {
  }
  private void resolve(NsdServiceInfo info,byte[] payload,int g){resolve(info,payload,g,false);}
  private void resolve(NsdServiceInfo info,byte[] payload,int g,boolean auto){
-  if(info==null){sending=false;toast("Cihaz artık ağda değil");return;}
+  if(info==null){if(auto)automaticRunning=false;else sending=false;toast("Cihaz artık ağda değil");return;}
   try{nsd.resolveService(info,new NsdManager.ResolveListener(){
-   public void onResolveFailed(NsdServiceInfo i,int e){ui.post(()->{if(alive(g)){sending=false;if(auto)ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);else toast("Cihaz adresi bulunamadı");}});}
+   public void onResolveFailed(NsdServiceInfo i,int e){ui.post(()->{if(alive(g)){if(auto)automaticRunning=false;else sending=false;if(auto)ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);else toast("Cihaz adresi bulunamadı");}});}
    public void onServiceResolved(NsdServiceInfo i){if(alive(g))new Thread(()->transmit(i,payload,g,auto),"soru-lan-send").start();}
-  });}catch(Exception e){sending=false;toast("Cihaz adresi çözülemedi");}
+  });}catch(Exception e){if(auto){automaticRunning=false;checked.remove(info.getServiceName());}else{sending=false;toast("Cihaz adresi çözülemedi");}}
  }
  private InetAddress address(NsdServiceInfo info)throws IOException{
   if(Build.VERSION.SDK_INT>=34){for(InetAddress a:info.getHostAddresses())if(a instanceof Inet4Address)return a;}
@@ -243,7 +244,7 @@ final class LanShare {
    if(known!=null&&!known.equals(advertised))throw new IOException("Cihaz kimliği değişmiş; güvenlik nedeniyle durduruldu");
    Network net=wifi();if(net==null||!alive(g))throw new IOException("Wi-Fi bağlantısı yok");
    InetAddress host=address(info);stage="Wi-Fi bağlantısı";
-   raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,info.getPort()),5000);raw.setSoTimeout(180000);
+   raw=net.getSocketFactory().createSocket();sockets.add(raw);try{raw.connect(new InetSocketAddress(host,info.getPort()),5000);}catch(IOException first){sockets.remove(raw);raw.close();if(!alive(g))return;raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,PORT),5000);}raw.setSoTimeout(180000);
    stage="TLS";
    try(SSLSocket s=(SSLSocket)LanTls.client(advertised).getSocketFactory().createSocket(raw,host.getHostAddress(),info.getPort(),true)){
     LanTls.configure(s);s.startHandshake();if(!alive(g))return;
@@ -267,6 +268,6 @@ final class LanShare {
     toast(payload.length==0?(ok?name+" eşleştirildi; yeniden bağlantıda tanınacak":"Eşleşme tamamlanamadı"):(ok?"Eşleşme karşı cihazda kaydedildi":"Kayıt kabul edilmedi veya kaydedilemedi"));
    }
   }catch(Exception e){Log.w("SoruLan",stage,e);if(alive(g)){if(auto)ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);else toast(stage+": "+reason(e));}}
-  finally{if(raw!=null){sockets.remove(raw);try{raw.close();}catch(IOException ignored){}}ui.post(()->{if(alive(g))sending=false;});}
+  finally{if(raw!=null){sockets.remove(raw);try{raw.close();}catch(IOException ignored){}}ui.post(()->{if(alive(g)){if(auto)automaticRunning=false;else sending=false;}});}
  }
 }
