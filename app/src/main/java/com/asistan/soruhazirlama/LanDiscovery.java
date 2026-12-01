@@ -33,7 +33,10 @@ public final class LanDiscovery {
    public void onStopDiscoveryFailed(String t,int e){}
    public void onServiceFound(NsdServiceInfo i){
     if(!i.getServiceName().startsWith("Soru-")||i.getServiceName().equals(name))return;
-    peers.put(i.getServiceName(),i);
+    manager.resolveService(i,new NsdManager.ResolveListener(){
+     public void onResolveFailed(NsdServiceInfo service,int error){android.util.Log.w("SoruLAN","Resolve failed: "+error);}
+     public void onServiceResolved(NsdServiceInfo service){if(discovery==null)return; if(service.getHost()!=null && service.getPort()>0)peers.put(service.getServiceName(),service);}
+    });
    }
    public void onServiceLost(NsdServiceInfo i){peers.remove(i.getServiceName());}
   };
