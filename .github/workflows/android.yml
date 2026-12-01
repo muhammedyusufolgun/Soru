@@ -76,6 +76,36 @@ jobs:
               if re.search(r'savedList|savedSelect|renderSaved|readRecords|data-del|>Sil<',line):
                   print(line[:2000])
           PY
+      - name: Test actual restored HTML in Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node <<'JS'
+          const {chromium}=require('playwright');
+          const path=require('path');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try{
+              const page=await browser.newPage({viewport:{width:384,height:896},isMobile:true,hasTouch:true});
+              await page.addInitScript(()=>{
+                const store={records:JSON.stringify([{name:'CI Test',questions:[{text:'Test',choices:[],correct:'A'}]}])};
+                window.QuizStore={get:k=>store[k]??null,put:(k,v)=>(store[k]=v,true)};
+                window.SoruLan={send:s=>window.sentRecord=JSON.parse(s),pair:()=>{}};
+              });
+              page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
+              await page.goto('file://'+path.resolve('app/src/main/assets/index.html'));
+              await page.evaluate(()=>{document.querySelector('#savedList').classList.remove('hidden');document.querySelector('#recordCard').classList.remove('hidden');});
+              const row=page.locator('#savedList .saved').first();
+              await row.locator('.name').tap({timeout:10000});
+              const send=row.locator('[data-soru-send]');
+              await send.waitFor({state:'visible',timeout:5000});
+              if(!await send.evaluate(b=>b.nextElementSibling.matches('[data-del]')))throw Error('Wrong placement');
+              await send.tap();
+              if(await page.evaluate(()=>window.sentRecord?.name)!=='CI Test')throw Error('Wrong record');
+              console.log('Actual HTML mobile viewport send test PASS');
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          JS
       - name: Restore original launcher icon
         run: |
           mkdir -p app/src/main/res/mipmap-mdpi
