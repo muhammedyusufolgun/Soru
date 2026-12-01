@@ -1,23 +1,29 @@
-(()=> {
-if(typeof readRecords!=='function'||typeof writeRecords!=='function'||typeof renderSaved!=='function'){console.error('Soru LAN: original record API unavailable');return;}
-const oldRead=readRecords, oldWrite=writeRecords, oldRender=renderSaved;
-function sendRecord(index){try{const record=readRecords()[index];if(!record)throw Error('Önce kayıt seçin');if(!window.SoruLan)throw Error('Ağ aktarımı hazır değil');SoruLan.send(JSON.stringify(record));}catch(e){alert('Gönderilemedi: '+e.message);}}
-readRecords=function(){try{const v=QuizStore.get('records');if(v!==null)return JSON.parse(v);const a=oldRead();QuizStore.put('records',JSON.stringify(a));return a;}catch(e){return oldRead();}};
-writeRecords=function(a){if(!QuizStore.put('records',JSON.stringify(a)))throw Error('Kayıt saklanamadı');oldWrite(a);};
-let selectedIndex=-1;
-function rows(){const list=document.getElementById('savedList');if(!list)return [];return Array.from(list.querySelectorAll('[data-del],button')).filter(b=>b.matches('[data-del]')||b.textContent.trim()==='Sil').map(b=>{let row=b;while(row.parentElement&&row.parentElement!==list)row=row.parentElement;return row;}).filter((row,i,a)=>a.indexOf(row)===i);}
-function deleteButton(row){return row.querySelector('[data-del]')||Array.from(row.querySelectorAll('button')).find(b=>b.textContent.trim()==='Sil');}
-function attachSend(){rows().forEach((row,i)=>{let b=row.querySelector('[data-send-index]');if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Gönder';b.style.background='#bae6fd';b.style.color='#0c4a6e';b.style.flexShrink='0';b.addEventListener('click',e=>{e.stopPropagation();e.preventDefault();sendRecord(Number(b.dataset.sendIndex));});deleteButton(row).before(b);}b.dataset.sendIndex=String(i);});syncSend();}
-document.addEventListener('click',e=>{const row=rows().find(r=>r.contains(e.target));if(!row||e.target.closest('[data-send-index]')||deleteButton(row)?.contains(e.target))return;selectedIndex=rows().indexOf(row);attachSend();queueMicrotask(attachSend);},true);
-const savedList=document.getElementById('savedList');if(savedList)new MutationObserver(()=>attachSend()).observe(savedList,{childList:true,subtree:true});
-function syncSend(){document.querySelectorAll('[data-send-index]').forEach(b=>{const show=Number(b.dataset.sendIndex)===selectedIndex;b.hidden=!show;b.style.setProperty('display',show?'inline-flex':'none','important');});}
-renderSaved=function(){oldRender();rows().forEach((row,i)=>{
-if(row.querySelector('[data-send-index]'))return;const b=document.createElement('button');b.className='btn';b.textContent='Gönder';b.style.background='#bae6fd';b.style.color='#0c4a6e';b.hidden=true;b.style.display='none';b.type='button';b.onclick=e=>{e.preventDefault();e.stopPropagation();sendRecord(Number(b.dataset.sendIndex));};const del=deleteButton(row);if(del)del.before(b);else row.append(b);b.dataset.sendIndex=String(i);row.addEventListener('click',e=>{if(deleteButton(row)?.contains(e.target)||e.target.closest('[data-send-index]'))return;selectedIndex=i;syncSend();},true);syncSend();
-let timer;const name=row.querySelector('.name');if(!name)return;let x=0,y=0;const cancel=()=>clearTimeout(timer);name.style.touchAction='pan-y';name.addEventListener('pointerdown',e=>{cancel();x=e.clientX;y=e.clientY;timer=setTimeout(()=>{const a=readRecords(),r=a[i];if(!r)return;const n=prompt('Yeni kayıt adı',r.name);if(n&&n.trim()&&n.trim().length<=200){r.name=n.trim();writeRecords(a);renderSaved();}},3000);});for(const ev of ['pointerup','pointercancel','pointerleave'])name.addEventListener(ev,cancel);name.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel();});name.addEventListener('contextmenu',e=>e.preventDefault());
-});};
-const select=document.getElementById('savedSelect');if(select)select.addEventListener('change',()=>{document.querySelectorAll('[data-send-index]').forEach(b=>{selectedIndex=select.value===''?-1:Number(select.value);const show=selectedIndex===Number(b.dataset.sendIndex);b.hidden=!show;b.style.display=show?'':'none';});});
-function selectSend(){const sel=document.getElementById('savedSelect')||document.getElementById('saved');if(!sel)return;let b=document.getElementById('soruSelectedSend');if(!b){b=document.createElement('button');b.id='soruSelectedSend';b.type='button';b.className='btn';b.textContent='Gönder';b.style.background='#bae6fd';b.style.color='#0c4a6e';b.onclick=e=>{e.preventDefault();e.stopPropagation();sendRecord(Number(sel.value));};const del=document.getElementById('remove')||Array.from(sel.parentElement.querySelectorAll('button')).find(x=>x.textContent.trim()==='Sil');if(del)del.before(b);else sel.after(b);}b.hidden=sel.value===''||sel.selectedIndex<0||!readRecords()[Number(sel.value)];b.style.setProperty('display',b.hidden?'none':'inline-flex','important');}
-document.addEventListener('change',selectSend,true);document.addEventListener('pointerup',()=>queueMicrotask(selectSend),true);new MutationObserver(()=>selectSend()).observe(document.body,{childList:true,subtree:true});document.addEventListener('click',()=>queueMicrotask(selectSend));
-window.soruRefresh=()=>{renderSaved();selectSend();};
-const extract=document.getElementById('extractBtn');const pair=document.createElement('button');pair.className='btn';pair.textContent='Ağ Eşleştir';pair.style.background='#fecaca';pair.onclick=()=>SoruLan.pair();if(extract)extract.before(pair);renderSaved();attachSend();selectSend();
+(()=>{
+function install(){
+const list=document.getElementById('savedList');
+if(!list)return;
+let selectedName=null;
+const indexOf=row=>Number(row.querySelector('[data-del]').dataset.del);
+function refresh(){
+const records=readRecords();
+for(const row of list.querySelectorAll('.saved')){
+const del=row.querySelector('[data-del]');if(!del)continue;
+const record=records[indexOf(row)];
+let b=row.querySelector('[data-soru-send]');
+if(!b){b=document.createElement('button');b.type='button';b.className='btn';b.dataset.soruSend='1';b.textContent='Gönder';b.style.cssText='background:#bae6fd;color:#0c4a6e;flex-shrink:0';del.before(b);
+b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();try{const r=readRecords()[indexOf(row)];if(!r)throw Error('Kayıt bulunamadı');SoruLan.send(JSON.stringify(r));}catch(err){alert('Gönderilemedi: '+err.message);}});}
+const show=!!record&&record.name===selectedName;
+b.hidden=!show;b.style.setProperty('display',show?'inline-flex':'none','important');
+}}
+list.addEventListener('click',e=>{const row=e.target.closest('.saved');if(!row||!row.querySelector('[data-del]')||e.target.closest('[data-del],[data-soru-send]'))return;const r=readRecords()[indexOf(row)];if(r){selectedName=r.name;refresh();queueMicrotask(refresh);}},true);
+let timer;let startX,startY;
+list.addEventListener('pointerdown',e=>{const row=e.target.closest('.saved');if(!row||!e.target.closest('.name'))return;clearTimeout(timer);startX=e.clientX;startY=e.clientY;timer=setTimeout(()=>{const a=readRecords(),r=a[indexOf(row)];if(!r)return;const n=prompt('Yeni kayıt adı',r.name);if(n&&n.trim()&&n.trim().length<=200){selectedName=n.trim();r.name=selectedName;writeRecords(a);refresh();}},3000);});
+for(const ev of ['pointerup','pointercancel'])list.addEventListener(ev,()=>clearTimeout(timer));
+list.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-startX,e.clientY-startY)>10)clearTimeout(timer);});
+new MutationObserver(refresh).observe(list,{childList:true,subtree:true});
+window.soruRefresh=()=>{renderSaved();refresh();};
+const extract=document.getElementById('extractBtn');if(extract){const pair=document.createElement('button');pair.type='button';pair.className='btn';pair.textContent='Ağ Eşleştir';pair.style.background='#fecaca';pair.onclick=()=>SoruLan.pair();extract.before(pair);}
+refresh();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();
