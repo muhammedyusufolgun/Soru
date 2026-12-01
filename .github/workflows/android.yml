@@ -94,6 +94,8 @@ jobs:
               });
               page.on('pageerror',e=>console.log('PAGE ERROR',e.message));
               await page.goto('file://'+path.resolve('app/src/main/assets/index.html'));
+              console.log('VISIBLE CONTROLS',await page.locator('button:visible,select:visible').evaluateAll(bs=>bs.map(b=>({id:b.id,text:b.textContent.trim().slice(0,100)}))));
+              console.log('FIXES SOURCE',require('fs').readFileSync('app/src/main/assets/quiz-fixes.js','utf8').split('\n').filter(l=>/saved|record|Sil|Başlat/i.test(l)).map(l=>l.slice(0,1500)).join('\n').slice(0,30000));
               await page.evaluate(()=>{document.querySelector('#savedList').classList.remove('hidden');document.querySelector('#recordCard').classList.remove('hidden');});
               const row=page.locator('#savedList .saved').first();
               await row.locator('.name').tap({timeout:10000});
