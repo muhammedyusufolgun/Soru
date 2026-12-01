@@ -47,7 +47,7 @@ final class LanShare {
  private NsdManager.DiscoveryListener discovery;
  private String registeredName="";
  private final Set<String> checked=new HashSet<>();
- private Network activeNetwork; private String activeAddress=""; private long startedAt; private boolean foreground;
+ private Network activeNetwork; private String activeAddress=""; private long startedAt; private boolean foreground; private String lastServerError=""; private long lastDiscoveryRestart;
  private final Runnable monitor=new Runnable(){public void run(){if(!foreground)return;refresh();reconnect();ui.postDelayed(this,2000);}};
  LanShare(MainActivity a){
   activity=a; nsd=(NsdManager)a.getSystemService(Context.NSD_SERVICE);cm=(ConnectivityManager)a.getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -63,15 +63,16 @@ final class LanShare {
   LinkProperties p=cm.getLinkProperties(n);if(p!=null)for(LinkAddress a:p.getLinkAddresses())if(a.getAddress() instanceof Inet4Address)return a.getAddress();
   throw new IOException("Wi-Fi IPv4 adresi bulunamadı");
  }
+ private void diagnostic(String msg){ui.post(()->{if(foreground&&!activity.isDestroyed())new AlertDialog.Builder(activity).setTitle("Ağ bağlantısı teşhisi").setMessage(msg+"\nYerel IP: "+activeAddress+"\nAlıcı portu: "+PORT+"\nDinleyici: "+(server!=null&&!server.isClosed()?"aktif":"kapalı")+"\nSon alıcı hatası: "+lastServerError).setPositiveButton("Tamam",null).show();});}
  private void toast(String msg){ui.post(()->{if(foreground&&!activity.isDestroyed())activity.toast(msg);});}
  void start(){if(foreground)return;foreground=true;ui.removeCallbacks(monitor);monitor.run();}
  private void refresh(){
   Network n=wifi();String address="";if(n!=null)try{address=localAddress(n).getHostAddress();}catch(IOException ignored){}
   if(n==null||address.isEmpty()){if(running)stopNetwork();return;}
-  if(!running||!n.equals(activeNetwork)||!address.equals(activeAddress)||(server==null&&SystemClock.elapsedRealtime()-startedAt>10000)||(registration==null&&SystemClock.elapsedRealtime()-startedAt>10000)){
+  if(!running||!n.equals(activeNetwork)||!address.equals(activeAddress)||(server==null&&SystemClock.elapsedRealtime()-startedAt>10000)){
    stopNetwork();activeNetwork=n;activeAddress=address;running=true;startedAt=SystemClock.elapsedRealtime();int g=++generation;
    startDiscovery(g);Network network=n;new Thread(()->serve(network,g),"soru-lan-server").start();
-  }else if(discovery==null)startDiscovery(generation);
+  }else {if(discovery==null)startDiscovery(generation);if(registration==null&&server!=null){final int g=generation;try{register(server.getLocalPort(),fingerprint(identity().cert),g);}catch(Exception e){lastServerError=reason(e);}}}
  }
  void stop(){foreground=false;ui.removeCallbacks(monitor);stopNetwork();}
  private void stopNetwork(){
@@ -131,17 +132,17 @@ final class LanShare {
   try{
    LanTls.Identity k=identity();String pin=fingerprint(k.cert);
    ss=(SSLServerSocket)LanTls.server(k).getServerSocketFactory().createServerSocket();
-   LanTls.configure(ss);ss.setReuseAddress(true);ss.bind(new InetSocketAddress(localAddress(n),PORT));
+   LanTls.configure(ss);ss.setReuseAddress(true);ss.bind(new InetSocketAddress(PORT));
    if(!alive(g))return;server=ss;if(!alive(g))return;int port=ss.getLocalPort();
    ui.post(()->{if(alive(g))register(port,pin,g);});
    while(alive(g)){SSLSocket s=(SSLSocket)ss.accept();sockets.add(s);new Thread(()->{try(SSLSocket connection=s){s.setSoTimeout(180000);receive(s,pin,g);}catch(Exception e){Log.w("SoruLan","Receive",e);if(alive(g))toast("Alıcı: "+reason(e));}finally{sockets.remove(s);}},"soru-receive").start();}
-  }catch(Exception e){if(alive(g))toast("Wi-Fi alıcısı başlatılamadı: "+e.getMessage());}
+  }catch(Exception e){if(alive(g)){lastServerError=reason(e);Log.e("SoruLan","Listener failed",e);toast("Wi-Fi alıcısı başlatılamadı: "+lastServerError);}}
   finally{if(ss!=null)try{ss.close();}catch(IOException ignored){}if(server==ss)server=null;}
  }
  private void register(int port,String pin,int g){
   NsdServiceInfo info=new NsdServiceInfo();info.setServiceName(ownName);info.setServiceType(TYPE);info.setPort(port);info.setAttribute("fp",pin);info.setAttribute("id",ownName);info.setAttribute("v","3");
   registration=new NsdManager.RegistrationListener(){
-   public void onServiceRegistered(NsdServiceInfo s){ui.post(()->{if(alive(g)){registeredName=s.getServiceName();peers.remove(registeredName);}});}
+   public void onServiceRegistered(NsdServiceInfo s){ui.post(()->{if(alive(g)){lastServerError="";registeredName=s.getServiceName();peers.remove(registeredName);}});}
    public void onRegistrationFailed(NsdServiceInfo s,int e){ui.post(()->{if(alive(g)){registration=null;toast("Wi-Fi cihazı duyurulamadı");}});}
    public void onServiceUnregistered(NsdServiceInfo s){}
    public void onUnregistrationFailed(NsdServiceInfo s,int e){}
@@ -166,7 +167,7 @@ final class LanShare {
  private static boolean validToken(String token){return token!=null&&token.matches("[A-Za-z0-9_-]{43}");}
  private static String tokenKey(String token)throws GeneralSecurityException{return "incoming."+hash(token.getBytes(StandardCharsets.US_ASCII));}
  private boolean pairedToken(String token)throws GeneralSecurityException{return validToken(token)&&prefs.getBoolean(tokenKey(token),false);}
- private boolean remember(String name,String pin,String outgoing,String incoming)throws GeneralSecurityException{
+ private synchronized boolean remember(String name,String pin,String outgoing,String incoming)throws GeneralSecurityException{
   SharedPreferences.Editor editor=prefs.edit().putString("pin."+name,pin).putString("token."+name,outgoing).putBoolean(tokenKey(incoming),true);
   String previous=prefs.getString("reverse."+name,null);
   if(validToken(previous)&&!previous.equals(incoming))editor.remove(tokenKey(previous));
@@ -213,7 +214,7 @@ final class LanShare {
  private void choosePeer(byte[] payload,int g){
   if(!alive(g))return;
   ArrayList<String> names=new ArrayList<>(peers.keySet());
-  if(names.isEmpty()){sending=false;toast("Cihaz bulunamadı. Karşı cihazda uygulamayı açıp tekrar deneyin.");return;}
+  if(names.isEmpty()){sending=false;diagnostic("Cihaz bulunamadı. Karşı cihazda uygulamayı açıp tekrar deneyin.");return;}
   ArrayList<String> trusted=new ArrayList<>();for(String n:names)if(prefs.contains("pin."+n))trusted.add(n);
   if(payload.length>0&&trusted.size()==1){resolve(peers.get(trusted.get(0)),payload,g);return;}
   if(names.size()==1){resolve(peers.get(names.get(0)),payload,g);return;}
@@ -244,9 +245,9 @@ final class LanShare {
    if(known!=null&&!known.equals(advertised))throw new IOException("Cihaz kimliği değişmiş; güvenlik nedeniyle durduruldu");
    Network net=wifi();if(net==null||!alive(g))throw new IOException("Wi-Fi bağlantısı yok");
    InetAddress host=address(info);stage="Wi-Fi bağlantısı";
-   raw=net.getSocketFactory().createSocket();sockets.add(raw);try{raw.connect(new InetSocketAddress(host,info.getPort()),5000);}catch(IOException first){sockets.remove(raw);raw.close();if(!alive(g))return;raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,PORT),5000);}raw.setSoTimeout(180000);
+   raw=net.getSocketFactory().createSocket();sockets.add(raw);try{raw.connect(new InetSocketAddress(host,info.getPort()),5000);}catch(IOException first){sockets.remove(raw);raw.close();if(!alive(g))return;raw=net.getSocketFactory().createSocket();sockets.add(raw);raw.connect(new InetSocketAddress(host,PORT),10000);}raw.setSoTimeout(180000);
    stage="TLS";
-   try(SSLSocket s=(SSLSocket)LanTls.client(advertised).getSocketFactory().createSocket(raw,host.getHostAddress(),info.getPort(),true)){
+   try(SSLSocket s=(SSLSocket)LanTls.client(advertised).getSocketFactory().createSocket(raw,host.getHostAddress(),raw.getPort(),true)){
     LanTls.configure(s);s.startHandshake();if(!alive(g))return;
     DataInputStream in=new DataInputStream(new BufferedInputStream(s.getInputStream()));DataOutputStream out=new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
     stage="Eşleşme";
@@ -267,7 +268,7 @@ final class LanShare {
     boolean ok=in.readBoolean();
     toast(payload.length==0?(ok?name+" eşleştirildi; yeniden bağlantıda tanınacak":"Eşleşme tamamlanamadı"):(ok?"Eşleşme karşı cihazda kaydedildi":"Kayıt kabul edilmedi veya kaydedilemedi"));
    }
-  }catch(Exception e){Log.w("SoruLan",stage,e);if(alive(g)){if(auto)ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);else toast(stage+": "+reason(e));}}
+  }catch(Exception e){Log.w("SoruLan",stage,e);if(alive(g)){if(auto)ui.postDelayed(()->{if(alive(g))checked.remove(info.getServiceName());},15000);else diagnostic(stage+": "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}}
   finally{if(raw!=null){sockets.remove(raw);try{raw.close();}catch(IOException ignored){}}ui.post(()->{if(alive(g)){if(auto)automaticRunning=false;else sending=false;}});}
  }
 }
